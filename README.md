@@ -60,7 +60,10 @@ https://eple-lab.github.io/3d-viewer/
 | 기기 | 확인 |
 |---|---|
 | 아이폰 Safari | 정상동작<!-- PHONE_IOS --> |
-| 안드로이드 Chrome | 로딩 후 물체 안보임<!-- PHONE_ANDROID --> |
+| 안드로이드 Chrome | 로딩 후 물체 안보임 → 2026-12-30 가벼운 파일로 바꿈, 실제 폰 재확인 전<!-- PHONE_ANDROID --> |
+
+안드로이드에서는 알갱이를 1/3 로 줄인 `scene-low.sog`(6.2MB)를 엽니다. 원본과 견주려면
+주소 뒤에 `?f=scene.sog` 를 붙이십시오.
 
 가로·세로 모두 열리고, 한 손가락으로 돌리고 두 손가락으로 당길 수 있습니다.
 
@@ -219,6 +222,7 @@ T4 에서 24장으로 복원한 값입니다. 원본은 `data/measurements.json`
 3d-viewer/
 ├── index.html              뷰어 (three.js + Spark)
 ├── scene.sog               알갱이 파일
+├── scene-low.sog           안드로이드용 1/3 파일
 ├── .nojekyll               깃허브가 파일 이름을 손대지 않게
 ├── README.md               이 문서
 ├── data/
@@ -231,7 +235,8 @@ T4 에서 24장으로 복원한 값입니다. 원본은 `data/measurements.json`
 │   ├── LIMITATIONS.md      검은 얼룩 ↔ 시차·정렬
 │   ├── PUBLISHING.md       공개 판단과 배포 절차
 │   ├── CAPTURE.md          촬영 조건과 이번 영상 판정
-│   └── RUNNING.md          Windows 에서 코랩 GPU 쓰기
+│   ├── RUNNING.md          Windows 에서 코랩 GPU 쓰기
+│   └── SECURITY-2026-12-28.md  주소 값 취약점과 고친 내용
 ├── notebook/room3d.ipynb   단계별 재현 노트북 (코드 + 설명)
 ├── shots/                  화면 캡처
 └── scripts/                로컬 서버, sog 검사기, 코랩 실행

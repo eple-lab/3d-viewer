@@ -2,6 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!-- 바깥에서 가져오는 코드는 아래 두 꾸러미만 허용한다. 판을 올리면 importmap 과 함께 고친다.
+     script-src-attr 'none' 이 태그에 붙은 onerror= 같은 실행을 막는다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';
+  script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/three@0.185.1/ https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.1.0/;
+  script-src-attr 'none'; worker-src blob:; connect-src 'self' data: blob:;
+  style-src 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="영상 한 편에서 복원한 3차원 장면을 브라우저에서 여는 가우시안 스플랫 뷰어">
 <title>3D 뷰어 · 영상 하나에서 알갱이까지</title>
@@ -183,10 +189,11 @@
 
 <script type="module">
 /* ══════════════════════════════════════════════════════════════════
-   고칠 곳은 이 네 줄뿐입니다.
+   고칠 곳은 이 다섯 줄뿐입니다.
    ══════════════════════════════════════════════════════════════════ */
 const CONFIG = {
   file:    "scene.sog",   // 같은 폴더에 둔 .sog / .ply / .splat / .spz
+  light:   "scene-low.sog", // 안드로이드에서 대신 여는 1/3 파일. 없으면 "" 로 둔다
   title:   "3D 뷰어",      // 화면 왼쪽 위 제목
   sub:     "영상 → 점 → 알갱이 → 줄인 파일",
   flipped: false,         // 노트북에서 이미 y·z 를 뒤집었으면 true
@@ -195,7 +202,16 @@ const CONFIG = {
 
 // 주소 뒤에 ?f=다른이름.ply 를 붙이면 그 파일을 엽니다. 형식을 견줄 때 씁니다.
 const params  = new URLSearchParams(location.search);
-const FILE    = params.get("f") || CONFIG.file;
+
+/* 안드로이드는 알갱이 350만 개를 다 올리면 받기까지 끝나고도 물체가 안 보였다.
+   GPU 텍스처를 1/3 만 쓰는 파일을 연다. ?f=scene.sog 를 붙이면 원본을 강제로 연다. */
+const IS_ANDROID = /Android/i.test(navigator.userAgent) ||
+                   navigator.userAgentData?.platform === "Android";
+const FILE    = params.get("f") || (IS_ANDROID && CONFIG.light) || CONFIG.file;
+
+/* 주소의 값은 아무나 만들 수 있으니 믿지 않는다. 같은 폴더의 파일 이름만 받는다.
+   / \ : % 를 못 쓰므로 다른 사이트(https:, //)나 상위 폴더(..)로 나갈 수 없다. */
+const FILE_OK = /^[\w가-힣][\w가-힣.-]{0,99}\.(sog|ply|spz|splat|ksplat|rad)$/i.test(FILE);
 const FLIP_YZ = params.get("flip") === "1" ? true
               : params.get("flip") === "0" ? false
               : CONFIG.flipped;
@@ -204,11 +220,27 @@ const $ = id => document.getElementById(id);
 const setStep = (id, cls) => { $(id).className = cls; };
 const bar = pct => { $("bar").firstElementChild.style.width = pct + "%"; };
 
+/* 문구에는 파일 이름이나 오류 메시지가 섞인다. 반드시 글자로만 넣는다(innerHTML 금지).
+   첫 문구가 진짜 원인이다. 뒤따라오는 오류가 덮어쓰지 못하게 한다. */
 function fail(msg) {
   const f = $("fix");
+  if (f.classList.contains("show")) return;
   f.classList.add("show");
-  f.innerHTML = "<b>막혔습니다</b>\n" + msg;
+  const head = document.createElement("b");
+  head.textContent = "막혔습니다";
+  f.replaceChildren(head, "\n" + msg);
   if (matchMedia("(min-width:641px)").matches) $("trap").classList.add("show");
+}
+
+/* 메모리 부족은 예외 없이 여기에만 남는다. 1285 가 OUT_OF_MEMORY. */
+function glErrors(gl) {
+  const seen = [];
+  for (let i = 0; i < 8; i++) {
+    const e = gl.getError();
+    if (!e) break;
+    seen.push(e === gl.OUT_OF_MEMORY ? "메모리 부족(1285)" : e);
+  }
+  return seen.length ? seen.join(", ") : "없음";
 }
 
 /* 기기 정보 — 폰에서 까맣게 나올 때 원인을 좁히는 데 쓴다. */
@@ -222,10 +254,13 @@ function deviceInfo() {
     lines.push("WebGL    " + (gl instanceof WebGL2RenderingContext ? "2" : "1"));
     lines.push("텍스처   " + gl.getParameter(gl.MAX_TEXTURE_SIZE));
     lines.push("컨텍스트 " + (gl.isContextLost() ? "손실" : "정상"));
-    lines.push("알갱이   " + (count ? count.toLocaleString("ko-KR") : "0"));
+    lines.push("GL 오류  " + glErrors(gl));
+    lines.push("알갱이   " + (count ? count.toLocaleString("ko-KR") : "0") +
+               " · 정렬됨 " + (spark?.activeSplats ?? 0).toLocaleString("ko-KR"));
   } catch (e) {
     lines.push("GPU 정보를 못 읽었습니다: " + (e?.message ?? e));
   }
+  lines.push("파일     " + FILE);
   lines.push("화면     " + innerWidth + "×" + innerHeight +
              " @" + (devicePixelRatio || 1).toFixed(1) + "x");
   lines.push("메모리   " + (navigator.deviceMemory ? navigator.deviceMemory + "GB" : "?") +
@@ -240,6 +275,14 @@ addEventListener("unhandledrejection", e =>
 $("title").textContent = CONFIG.title;
 $("sub").textContent   = CONFIG.sub;
 document.title = CONFIG.title + " · 3D 뷰어";
+
+if (!FILE_OK) {
+  setStep("s3", "bad");
+  fail("주소의 ?f= 값을 쓸 수 없습니다.\n" +
+       "이 페이지와 같은 폴더에 있는 파일 이름만 됩니다.\n" +
+       "확장자는 sog, ply, spz, splat, ksplat, rad 입니다.");
+  throw new Error("허용하지 않는 파일 이름");
+}
 
 /* ── 1. 라이브러리 ─────────────────────────────────────────────── */
 let THREE, OrbitControls, SPARK;
@@ -297,8 +340,10 @@ if (SPARK.SparkRenderer) {
 function resize() {
   // 폰에서는 로드 중 innerHeight 가 0 으로 잡히는 경우가 있다.
   // 0 으로 나누면 aspect 가 Infinity 가 되고 화면이 통째로 까매진다.
-  const w = Math.max(1, Math.round(innerWidth));
-  const h = Math.max(1, Math.round(innerHeight));
+  // 캔버스 상자를 먼저 본다. 아래 loop 도 같은 값으로 견주므로, 창 크기를 쓰면
+  // 주소창 때문에 둘이 어긋날 때 매 프레임 크기를 다시 잡게 된다.
+  const w = Math.max(1, canvas.clientWidth  || Math.round(innerWidth));
+  const h = Math.max(1, canvas.clientHeight || Math.round(innerHeight));
   // 폰은 화소 밀도가 3~4 라 그대로 두면 채우기 비용이 4~9배가 된다.
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, w < 700 ? 1.5 : 2));
   renderer.setSize(w, h, false);
@@ -486,7 +531,8 @@ addEventListener("keydown", e => {
 /* 폰에서 "다 올라갔는데 까만 화면"을 잡기 위한 검사.
    그린 직후에만 캔버스를 복사할 수 있으므로 루프 안에서 한다. */
 let frames = 0, fpsT0 = performance.now();
-let blanks = 0, checked = 0, drawnAt = 0;
+let checked = 0, drawnAt = 0;
+const readyAt = performance.now();
 
 function isBlank() {
   try {
@@ -524,9 +570,10 @@ function loop() {
     frames = 0; fpsT0 = now;
   }
 
-  if (count && now - drawnAt > 2000 && checked < 3) {
+  // 정렬이 끝나야 첫 알갱이가 그려진다. 느린 폰을 고장으로 오해하지 않게 그때부터 센다.
+  const sorted = (spark?.activeSplats ?? 0) > 0 || now - readyAt > 20000;
+  if (count && sorted && now - drawnAt > 2000 && checked < 3) {
     if (!isBlank()) { checked = 3; return; }
-    blanks++;
     checked++;
     drawnAt = now;
     if (checked === 3) {

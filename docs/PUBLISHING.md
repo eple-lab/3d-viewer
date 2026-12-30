@@ -87,6 +87,7 @@ https://eple-lab.github.io/3d-viewer/
 
 - 아이폰 Safari, 안드로이드 Chrome **양쪽**에서 확인
 - Wi-Fi 를 끄고 셀룰러로도 한 번 (회사·학교 네트워크가 CDN 을 막는 경우가 있다)
+- `scene.sog` 를 바꿨다면 `scene-low.sog` 도 다시 만들었는지 (안드로이드가 여는 파일)
 - 세로로 들었을 때 패널이 화면을 덮지 않는지
 
 ## 4. 되돌리기
@@ -105,5 +106,7 @@ https://eple-lab.github.io/3d-viewer/
 | 페이지는 뜨는데 파일 404 | 파일 이름 대소문자 불일치 (`Scene.sog`) | git 은 대소문자를 구분한다 |
 | 파일이 100MiB 초과 | 알갱이 수 과다 | K 키우기 또는 점 감축 후 다시 |
 | `.sog` 가 HTML 로 내려옴 | `.nojekyll` 누락 | 빈 파일 추가 |
+| 안드로이드에서 단계는 다 OK 인데 물체가 없음 | GPU 메모리 부족(추정) | `scene-low.sog` 를 함께 올렸는지 확인. 그래도 비면 화면에 뜨는 `GL 오류`·`정렬됨` 값을 [ARCHITECTURE](ARCHITECTURE.md) 7절 표와 대조 |
+| three·Spark 판을 올린 뒤 1단계에서 멈춤 | CSP 에 예전 주소가 남음 | importmap 과 CSP 를 함께 고친다 |
 | 폰에서만 안 됨 | CDN 차단 또는 구형 브라우저 | 최신 크롬/사파리 확인 |
 | 화면이 까맣다 | `SparkRenderer` 누락 또는 파일 404 | 개발자도구 콘솔 확인 |

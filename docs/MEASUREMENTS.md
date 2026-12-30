@@ -88,6 +88,24 @@ T4 · 24장 · `facebook/map-anything-apache` · fp16 에서 나온 값입니다
 | 단계 | 5개 모두 OK | — | O |
 | 콘솔 오류 | 0건 | — | O |
 
+### 2.6 안드로이드용 1/3 파일 (2026-12-30)
+
+| 항목 | `scene.sog` | `scene-low.sog` |
+|---|---|---|
+| 알갱이 수 | 3,496,815 | 1,165,605 (3개 중 1개) |
+| 파일 크기 | 17,465,699 B | 6,215,662 B |
+| 알갱이당 바이트 | 4.99 B | 5.33 B |
+| 알갱이 반지름 | 0.00181 | 0.00314 (√3 배) |
+| 장면 지름 | 3.972 | 3.972 |
+| GPU 텍스처 (회전 중) | 200.2MiB | 66.9MiB |
+| 화면 갱신 | 4 fps | 15 fps |
+
+- **GPU 텍스처**는 Spark 가 잡은 텍스처의 크기를 더한 계산값이다. 알갱이 16B, 회전할 때
+  번갈아 쓰는 버퍼 두 장이 20B 씩, 순서표 4B. 드라이버가 따로 쓰는 양은 들어 있지 않다.
+- **화면 갱신**은 내장 GPU 노트북(Iris Plus)에서 폰 크기(375×812)로 한 번씩 잰 값이다.
+  둘을 견주는 데만 쓴다. **실제 폰의 fps 가 아니다.**
+- 1/3 파일은 가까이 보면 표면이 조금 거칠다.
+
 ## 3. 읽는 법
 
 ### 카메라 퍼짐 / 장면 대각선
@@ -127,6 +145,9 @@ T4 · 24장 · `facebook/map-anything-apache` · fp16 에서 나온 값입니다
 ```powershell
 # sog 안의 알갱이 수와 바이트 (내려받은 파일이 진짜인지)
 uv run --with pillow python scripts\inspect_sog.py scene.sog
+
+# 안드로이드용 1/3 파일 다시 만들기 (scene.sog 를 바꿨을 때)
+uv run --no-project --with pillow --with numpy python scripts\make_light.py scene.sog scene-low.sog
 
 # 배포된 파일이 실제로 내려오는지
 curl.exe -sI https://eple-lab.github.io/3d-viewer/scene.sog | Select-String "HTTP/|content-length"
