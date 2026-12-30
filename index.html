@@ -130,6 +130,9 @@
     <button id="spin" title="천천히 돌립니다">회전</button>
     <button id="help" title="자주 막히는 곳">도움</button>
   </div>
+  <div class="row">
+    <button id="swap" hidden></button>
+  </div>
   <label>퍼짐 <input type="range" id="std" min="0.6" max="3.2" step="0.1" value="2.83"></label>
 </div>
 
@@ -193,7 +196,7 @@
    ══════════════════════════════════════════════════════════════════ */
 const CONFIG = {
   file:    "scene.sog",   // 같은 폴더에 둔 .sog / .ply / .splat / .spz
-  light:   "scene-low.sog", // 안드로이드에서 대신 여는 1/3 파일. 없으면 "" 로 둔다
+  light:   "scene-low.sog", // PC 와 안드로이드가 먼저 여는 가벼운 파일. 없으면 "" 로 둔다
   title:   "3D 뷰어",      // 화면 왼쪽 위 제목
   sub:     "영상 → 점 → 알갱이 → 줄인 파일",
   flipped: false,         // 노트북에서 이미 y·z 를 뒤집었으면 true
@@ -203,11 +206,14 @@ const CONFIG = {
 // 주소 뒤에 ?f=다른이름.ply 를 붙이면 그 파일을 엽니다. 형식을 견줄 때 씁니다.
 const params  = new URLSearchParams(location.search);
 
-/* 안드로이드는 알갱이 350만 개를 다 올리면 받기까지 끝나고도 물체가 안 보였다.
-   GPU 텍스처를 1/3 만 쓰는 파일을 연다. ?f=scene.sog 를 붙이면 원본을 강제로 연다. */
+/* 알갱이 350만 개는 내장 그래픽 PC 에서 4fps 였고, 안드로이드에서는 아예 안 보였다.
+   그래서 1/4 로 줄인 파일로 시작한다. 아이폰은 원본으로 잘 되는 것을 확인해 그대로 둔다.
+   아이패드는 스스로를 Mac 이라고 알려서 터치 여부로 가린다. */
 const IS_ANDROID = /Android/i.test(navigator.userAgent) ||
                    navigator.userAgentData?.platform === "Android";
-const FILE    = params.get("f") || (IS_ANDROID && CONFIG.light) || CONFIG.file;
+const IS_IOS  = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const FILE    = params.get("f") || (!IS_IOS && CONFIG.light) || CONFIG.file;
 
 /* 주소의 값은 아무나 만들 수 있으니 믿지 않는다. 같은 폴더의 파일 이름만 받는다.
    / \ : % 를 못 쓰므로 다른 사이트(https:, //)나 상위 폴더(..)로 나갈 수 없다. */
@@ -315,6 +321,9 @@ canvas.addEventListener("webglcontextlost", e => {
        "2. 그래도 안 되면 아래 값을 알려 주십시오.\n\n" + deviceInfo());
 }, false);
 
+/* 바뀐 것이 있을 때만 그린다. 가만히 있을 때도 매번 그리면 PC 가 계속 무겁다. */
+let needsDraw = true;
+
 const scene  = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0f14);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.01, 1000);
@@ -324,12 +333,14 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.zoomSpeed = 0.9;
+controls.addEventListener("change", () => { needsDraw = true; });
 
 /* 함정 1. Spark 는 SparkRenderer 를 장면에 넣어야 그립니다.
    이 세 줄을 빼면 알갱이가 다 올라가고도 화면이 검게 나오고 오류도 안 납니다. */
 let spark = null;
 if (SPARK.SparkRenderer) {
-  spark = new SPARK.SparkRenderer({ renderer });
+  // 정렬이 끝나는 등 다시 그릴 일이 생기면 Spark 가 onDirty 로 알려 준다
+  spark = new SPARK.SparkRenderer({ renderer, onDirty: () => { needsDraw = true; } });
   scene.add(spark);
   setStep("s2", "ok"); bar(35);
 } else {
@@ -349,6 +360,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  needsDraw = true;      // 크기를 바꾸면 캔버스가 지워진다
   return { w, h };
 }
 addEventListener("resize", resize);
@@ -478,6 +490,7 @@ function fit() {
   camera.far  = radius * 60;
   camera.updateProjectionMatrix();
   controls.update();
+  needsDraw = true;
 
   setStep("s5", "ok");
   $("s5").textContent = `카메라 놓기 · 지름 ${(radius * 2).toFixed(3)}`;
@@ -504,6 +517,7 @@ function flip(silent) {
   mesh.scale.y *= -1;
   mesh.scale.z *= -1;
   mesh.updateMatrixWorld(true);
+  needsDraw = true;
   if (!silent) fit();
 }
 
@@ -513,7 +527,20 @@ $("flip").onclick = () => flip(false);
 $("help").onclick = () => $("trap").classList.toggle("show");
 $("std").oninput  = e => {
   if (spark) spark.maxStdDev = parseFloat(e.target.value);
+  needsDraw = true;
 };
+/* 가벼운 파일과 원본을 오간다. 안드로이드는 원본이 안 보였으므로 단추를 내지 않는다. */
+if (CONFIG.light && !IS_ANDROID && (FILE === CONFIG.light || FILE === CONFIG.file)) {
+  const toFull = FILE === CONFIG.light;
+  $("swap").textContent = toFull ? "원본 보기" : "가볍게 보기";
+  $("swap").title = toFull ? "알갱이를 모두 엽니다. 느릴 수 있습니다" : "1/4 로 줄인 파일을 엽니다";
+  $("swap").hidden = false;
+  $("swap").onclick = () => {
+    const next = new URLSearchParams(location.search);
+    next.set("f", toFull ? CONFIG.file : CONFIG.light);
+    location.search = next;
+  };
+}
 let spinning = false;
 $("spin").onclick = e => {
   spinning = !spinning;
@@ -561,12 +588,15 @@ function loop() {
   if (cw && ch && (Math.abs(camera.aspect - cw / ch) > 1e-3)) resize();
 
   controls.update();
-  renderer.render(scene, camera);
-
-  frames++;
   const now = performance.now();
+  // 빈 화면 검사는 그린 직후에만 되므로, 검사가 끝날 때까지는 계속 그린다
+  const draw = needsDraw || checked < 3;
+  needsDraw = false;
+  if (draw) { renderer.render(scene, camera); frames++; }
+
   if (now - fpsT0 >= 1000) {
-    $("m-fps").textContent = `${Math.round(frames * 1000 / (now - fpsT0))} fps`;
+    $("m-fps").textContent = frames ? `${Math.round(frames * 1000 / (now - fpsT0))} fps`
+                                    : "멈춤 (바뀔 때만 그림)";
     frames = 0; fpsT0 = now;
   }
 
