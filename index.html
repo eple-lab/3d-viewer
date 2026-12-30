@@ -207,7 +207,7 @@ const CONFIG = {
 const params  = new URLSearchParams(location.search);
 
 /* 알갱이 350만 개는 내장 그래픽 PC 에서 4fps 였고, 안드로이드에서는 아예 안 보였다.
-   그래서 1/4 로 줄인 파일로 시작한다. 아이폰은 원본으로 잘 되는 것을 확인해 그대로 둔다.
+   그래서 가운데 물체만 남긴 파일로 시작한다. 아이폰은 원본으로 잘 되는 것을 확인해 그대로 둔다.
    아이패드는 스스로를 Mac 이라고 알려서 터치 여부로 가린다. */
 const IS_ANDROID = /Android/i.test(navigator.userAgent) ||
                    navigator.userAgentData?.platform === "Android";
@@ -533,7 +533,7 @@ $("std").oninput  = e => {
 if (CONFIG.light && !IS_ANDROID && (FILE === CONFIG.light || FILE === CONFIG.file)) {
   const toFull = FILE === CONFIG.light;
   $("swap").textContent = toFull ? "원본 보기" : "가볍게 보기";
-  $("swap").title = toFull ? "알갱이를 모두 엽니다. 느릴 수 있습니다" : "1/4 로 줄인 파일을 엽니다";
+  $("swap").title = toFull ? "배경까지 모두 엽니다. 느릴 수 있습니다" : "가운데 물체만 남긴 파일을 엽니다";
   $("swap").hidden = false;
   $("swap").onclick = () => {
     const next = new URLSearchParams(location.search);
@@ -590,7 +590,8 @@ function loop() {
   controls.update();
   const now = performance.now();
   // 빈 화면 검사는 그린 직후에만 되므로, 검사가 끝날 때까지는 계속 그린다
-  const draw = needsDraw || checked < 3;
+  // 가까이에서 천천히 돌면 한 번에 움직이는 거리가 짧아 change 가 안 온다. 회전 중에는 늘 그린다
+  const draw = needsDraw || spinning || checked < 3;
   needsDraw = false;
   if (draw) { renderer.render(scene, camera); frames++; }
 
